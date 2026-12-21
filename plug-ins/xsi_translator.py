@@ -92,7 +92,8 @@ class SoftimageXSITranslator(ompx.MPxFileTranslator):
         print(
             f"[Softimage XSI] Imported {os.path.basename(path)}: "
             f"{len(res.meshes)} mesh(es), {len(res.joints)} joint(s), "
-            f"{len(res.skin_clusters)} skinCluster(s), {len(res.materials)} material(s)."
+            f"{len(res.skin_clusters)} skinCluster(s), {len(res.materials)} material(s), "
+            f"{len(res.textures_linked)} texture(s)."
         )
         for w in res.warnings:
             om1.MGlobal.displayWarning(f"[Softimage XSI] {w}")

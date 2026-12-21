@@ -35,7 +35,9 @@ CLS_TEXTURE_NODE = "cf28e1e4"
 SHADERS = {
     "7e5bfb8c-455d-11d1-864b-00a0c91412d9": "si3d",
     "67120bbe-c98c-11d1-9723-00a0243e3672": "phong",
+    "8fac63ac-e392-11d1-804c-00a0c906835d": "blinn",
     "5b003a9d-868a-11d4-9330-00e0293d48c6": "constant",
+    "11f69f0b-2361-46d1-a092-543397f99fe7": "phong",
 }
 COLOURS = {
     "3515cc71": "ambient", "3515cc72": "diffuse", "3515cc73": "specular",       # si3d shader
@@ -46,6 +48,7 @@ P_NAME = "2b91c031-677a-11d1-b0cf-00a024c79287"
 _SOURCE_REF = re.compile(rb"[\x06\x0e]\xb0\xff\xff\xff\xff", re.S)
 _TEXT = re.compile(rb"(?:[\x20-\x7e]\x00){3,}", re.S)
 _EXTENSION = re.compile(r"\.[A-Za-z]{2,4}$")
+_IMAGE_PATH_RE = re.compile(r"(.*?\.(?:tga|png|jpe?g|dds|tiff?|bmp|pic|exr|hdr))", re.IGNORECASE)
 
 ClusterMaterial = namedtuple("ClusterMaterial", "name polygons material")
 
@@ -184,11 +187,14 @@ class Reader:
                 paths = []
                 for text in _strings(st.data, node.start, node.end):
                     if ("\\" in text or "/" in text) and "." in text:
-                        cand = text if _EXTENSION.search(text) else text[:-1]
-                        if _EXTENSION.search(cand) and cand not in paths:
+                        m_img = _IMAGE_PATH_RE.match(text)
+                        cand = m_img.group(1) if m_img else (text if _EXTENSION.search(text) else text[:-1])
+                        if _IMAGE_PATH_RE.fullmatch(cand) and cand not in paths:
                             paths.append(cand)
+                # Prefer full paths (with drive/folder) first, then relative paths
+                paths.sort(key=lambda s: (0 if (len(s) > 2 and s[1] == ":") else 1, -len(s)))
                 clip_name = node.params.get(st_name_id(st)) or "Image"
-                if paths and all(clip_name != existing[0] for existing in result.images):
+                if paths and all(paths[0].casefold() != existing[1][0].casefold() for existing in result.images if existing[1]):
                     result.images.append((clip_name, paths))
             for ch in node.children:
                 if ch.handle not in seen:
@@ -197,7 +203,11 @@ class Reader:
             if guid in SHADERS and not result.shader:
                 result.shader = SHADERS[guid]
                 shader_name = node.params.get(st_name_id(st))
-                if isinstance(shader_name, str) and shader_name not in {"Phong", "Constant", "Material"}:
+                if (
+                    isinstance(shader_name, str)
+                    and not result.name
+                    and shader_name not in {"Phong", "Blinn", "Lambert", "Constant", "Material", "Generic_XSIShader", "CookTorrance"}
+                ):
                     result.name = shader_name
             role = COLOURS.get(guid[:8])
             if role and role not in result.colours:
@@ -362,15 +372,22 @@ def attach(sc) -> bool:
             out_r.extend(o.children)
             return out_r
 
+        def _find_cluster_material(cluster_obj):
+            # Material can be directly on the cluster, or one level deeper inside a Material wrapper (a0d4a4e1)
+            for sub in _rel(cluster_obj):
+                if st.guid(sub.pbase) == CLS_MATERIAL:
+                    return sub
+                for sub2 in _rel(sub):
+                    if st.guid(sub2.pbase) == CLS_MATERIAL:
+                        return sub2
+            return None
+
         def _scan_clusters(parent, depth=0):
             for ref in _rel(parent):
                 g = st.guid(ref.pbase)
                 if g == CLS_POLY_CLUSTER and ref.handle not in seen_cl:
                     seen_cl.add(ref.handle)
-                    material = next(
-                        (sub for sub in _rel(ref) if st.guid(sub.pbase) == CLS_MATERIAL),
-                        None,
-                    )
+                    material = _find_cluster_material(ref)
                     if material is None:
                         continue
                     elements = cluster_elements(st, ref) or []
@@ -381,18 +398,23 @@ def attach(sc) -> bool:
                         _scan_clusters(ref, depth + 1)
 
         _scan_clusters(so.primitive, 0)
-        if not clusters:
-            # Check for a material directly on body (refs or children)
-            direct_mat = next((sub for sub in _rel(body[1]) if st.guid(sub.pbase) == CLS_MATERIAL), None)
-            if direct_mat is not None:
-                so.material = reader.material(storage, st, direct_mat)
-                found = True
+        # Also check for a base material on body (direct or inside wrapper a0d4a4e1)
+        direct_mat = _find_cluster_material(body[1])
+        if direct_mat is not None:
+            so.material = reader.material(storage, st, direct_mat)
+            found = True
         if clusters:
             found = True
-            # The largest cluster's material stands in for the object's own material.
-            main = max(clusters, key=lambda c: len(c.polygons))
-            so.material = main.material
-            so.cluster_materials = [c for c in clusters if c is not main]
+            if direct_mat is not None:
+                so.cluster_materials = [c for c in clusters if c.polygons]
+            else:
+                # Group polygon totals per unique material so the dominant material becomes the base slot
+                poly_totals = {}
+                for c in clusters:
+                    poly_totals[c.material] = poly_totals.get(c.material, 0) + len(c.polygons)
+                main_mat = max(poly_totals, key=lambda m: poly_totals[m])
+                so.material = main_mat
+                so.cluster_materials = [c for c in clusters if c.material != main_mat and c.polygons]
     if not found:
         found = _attach_bmsh(sc, reader)
     if found:

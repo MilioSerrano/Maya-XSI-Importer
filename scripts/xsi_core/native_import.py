@@ -276,6 +276,20 @@ def to_model(sc) -> Scene:
     scene.link_parents()
 
     # Populate model.Material entries from legacy_materials / materials so non-Blender hosts (Maya) get colors & textures
+    def _classify_tex_role(path_str: str) -> str:
+        stem = Path(path_str.replace("\\", "/")).stem.lower()
+        if stem.startswith(("norm_", "nrm_", "normal_")) or stem.endswith(("_norm", "_nrm", "_normal")):
+            return "normal"
+        if stem.startswith("bump_") or stem.endswith("_bump"):
+            return "bump"
+        if stem.startswith(("spec_", "specular_")) or stem.endswith(("_spec", "_specular")):
+            return "specular"
+        if stem.startswith(("ill_", "illum_", "emissive_", "glow_")) or stem.endswith(("_ill", "_illum", "_emissive", "_glow")):
+            return "illumination"
+        if stem.startswith(("alpha_", "opac_", "mask_")) or stem.endswith(("_alpha", "_opacity", "_mask")):
+            return "alpha"
+        return "diffuse"
+
     for key, lm in (getattr(sc, "legacy_materials", None) or {}).items():
         diff = lm.colours.get("diffuse", (0.7, 0.7, 0.7, 1.0))
         spec = lm.colours.get("specular", (0.3, 0.3, 0.3, 1.0))[:3]
@@ -289,9 +303,16 @@ def to_model(sc) -> Scene:
         )
         for clip_name, paths in lm.images:
             if paths:
-                if mat.image is None:
+                role = _classify_tex_role(paths[0])
+                if role == "diffuse" and mat.image is None:
                     mat.image = paths[0]
-                mat.textures.append(TextureLayer(image=paths[0], uv_set=lm.projections[0] if lm.projections else None))
+                mat.textures.append(TextureLayer(
+                    image=paths[0],
+                    uv_set=lm.projections[0] if lm.projections else None,
+                    weights={role: 1.0},
+                ))
+        if mat.image is None and mat.textures:
+            mat.image = mat.textures[0].image
         scene.materials[key] = mat
 
     shadow_names = {n.casefold() for n in (getattr(sc, "shadow_bone_names", None) or set())}

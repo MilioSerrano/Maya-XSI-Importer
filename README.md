@@ -12,6 +12,7 @@ Built on the Blender-independent core parser from [Tzeentchnet/Blender_XSI](http
 * `StaticKineState` (`FSRT1010` / `ATOR`) exact bind-pose transforms
 * Clean **Shadow Bone** skeleton detection (`Shadow_*` / `Layers.Shadow_Bones`, filtering out animator control rigs & `_OffsetParent` / `_OffsetCns` helper nulls in `shadow_only` mode)
 * Exact `Envelope_Weights` transfer into Maya `skinCluster` (including automatic cross-model `ExternalConnections` rig discovery!)
+* Multi-material polygon cluster assignments & automatic texture path retrieval (remaps relocated studio drive paths via relative ancestor matching + alternate extension fallback `.tga` → `.jpg`/`.png`/`.dds`, wiring Diffuse, Specular, Normal/Bump, and Illumination maps in Maya and storing original paths on `xsiSourceTextures`)
 * ASCII `dotXSI` (`.xsi`) and native `.scn` support
 
 ---

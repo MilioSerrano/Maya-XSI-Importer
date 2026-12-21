@@ -346,7 +346,8 @@ def show_ui() -> None:
             summary = (
                 f"Imported {Path(fpath).name}: "
                 f"{len(res.meshes)} mesh(es), {len(res.joints)} joint(s), "
-                f"{len(res.skin_clusters)} skinCluster(s), {len(res.materials)} material(s)."
+                f"{len(res.skin_clusters)} skinCluster(s), {len(res.materials)} material(s), "
+                f"{len(res.textures_linked)} texture(s)."
             )
             if res.external_rigs_loaded:
                 summary += f"  (Auto-loaded rig: {Path(res.external_rigs_loaded[0]).name})"

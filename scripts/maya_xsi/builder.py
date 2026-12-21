@@ -49,6 +49,8 @@ class ImportResult:
     joints: list[str] = field(default_factory=list)
     skin_clusters: list[str] = field(default_factory=list)
     materials: list[str] = field(default_factory=list)
+    textures_linked: list[str] = field(default_factory=list)
+    textures_missing: list[str] = field(default_factory=list)
     external_rigs_loaded: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -222,32 +224,103 @@ def _decompose_maya_matrix(m_col: np.ndarray, scale_pos: float = 1.0):
     )
 
 
-def _find_texture_file(raw_path: str, source_path: str) -> str | None:
-    if not raw_path:
+_ALT_IMAGE_EXTS = (".tga", ".jpg", ".jpeg", ".png", ".dds", ".tif", ".tiff", ".bmp")
+
+
+def _try_file_with_alt_exts(candidate: Path) -> str | None:
+    if candidate.is_file():
+        return str(candidate)
+    parent = candidate.parent
+    if not parent.is_dir():
         return None
-    if os.path.isfile(raw_path):
-        return raw_path
-    fname = os.path.basename(raw_path.replace("\\", "/"))
-    stem = os.path.splitext(fname)[0]
-    p = Path(source_path).resolve().parent
-    search_dirs = [p, p.parent, p.parent / "Textures", p.parent / "Pictures", p.parent.parent / "Textures", p.parent.parent / "Pictures"]
-    for d in search_dirs:
-        if not d.is_dir():
+    stem = candidate.stem
+    orig_ext = candidate.suffix.lower()
+    for ext in _ALT_IMAGE_EXTS:
+        if ext == orig_ext:
             continue
-        direct = d / fname
-        if direct.is_file():
-            return str(direct)
-        for ext in (".tga", ".png", ".dds", ".jpg", ".jpeg", ".tif", ".bmp"):
-            alt = d / (stem + ext)
-            if alt.is_file():
-                return str(alt)
+        alt = parent / (stem + ext)
+        if alt.is_file():
+            return str(alt)
     return None
 
 
-def _create_maya_material(mat: Material, source_path: str, search_textures: bool) -> str:
-    """Create a Maya lambert/phong shading group and return the shadingGroup name."""
+def _find_texture_file(raw_path: str, source_path: str) -> str | None:
+    """Resolve an embedded Softimage texture path against local disk.
+
+    Handles relocated studio drives (e.g. `Z:\\Project\\Art\\...\\Pictures\\_SharedTextures\\foo.tga`)
+    by matching trailing path suffixes against ancestor folders of `source_path`, and tries common
+    alternate image extensions (`.tga` -> `.jpg`, `.png`, `.dds`, etc.).
+    """
+    if not raw_path:
+        return None
+    norm = raw_path.replace("\\", "/").strip()
+    # 1. Direct path (and same folder with alternate extensions)
+    direct = _try_file_with_alt_exts(Path(norm))
+    if direct:
+        return direct
+
+    parts = [p for p in norm.split("/") if p and not (len(p) == 2 and p[1] == ":")]
+    if not parts:
+        return None
+
+    # 2. Match trailing path suffixes against up to 7 ancestor directories of the imported file
+    src_dir = Path(os.path.abspath(source_path)).parent
+    ancestors = [src_dir]
+    cur = src_dir
+    for _ in range(7):
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+        ancestors.append(cur)
+
+    for anc in ancestors:
+        for start in range(len(parts)):
+            cand = anc.joinpath(*parts[start:])
+            hit = _try_file_with_alt_exts(cand)
+            if hit:
+                return hit
+
+    # 3. Fallback: check common texture subfolders under nearby ancestors by filename stem
+    fname = parts[-1]
+    for anc in ancestors[:5]:
+        for sub in ("", "Pictures", "Pictures/_SharedTextures", "Textures", "sourceimages"):
+            d = anc / sub if sub else anc
+            hit = _try_file_with_alt_exts(d / fname)
+            if hit:
+                return hit
+    return None
+
+
+def _create_file_texture_node(name_prefix: str, tex_path: str, raw_colorspace: bool = False) -> str:
+    file_node = cmds.shadingNode("file", asTexture=True, isColorManaged=True, name=f"{name_prefix}_tex")
+    p2d = cmds.shadingNode("place2dTexture", asUtility=True, name=f"{name_prefix}_p2d")
+    for attr in ("coverage", "translateFrame", "rotateFrame", "mirrorU", "mirrorV",
+                 "stagger", "wrapU", "wrapV", "repeatUV", "offset", "rotateUV",
+                 "noiseUV", "vertexUvOne", "vertexUvTwo", "vertexUvThree", "vertexCameraOne"):
+        cmds.connectAttr(f"{p2d}.{attr}", f"{file_node}.{attr}", force=True)
+    cmds.connectAttr(f"{p2d}.outUV", f"{file_node}.uvCoord", force=True)
+    cmds.connectAttr(f"{p2d}.outUvFilterSize", f"{file_node}.uvFilterSize", force=True)
+    cmds.setAttr(f"{file_node}.fileTextureName", tex_path.replace("\\", "/"), type="string")
+    if raw_colorspace:
+        try:
+            cmds.setAttr(f"{file_node}.colorSpace", "Raw", type="string")
+            cmds.setAttr(f"{file_node}.ignoreColorSpaceFileRules", True)
+        except Exception:
+            pass
+    return file_node
+
+
+def _create_maya_material(
+    mat: Material,
+    source_path: str,
+    search_textures: bool,
+    textures_linked: list[str] | None = None,
+    textures_missing: list[str] | None = None,
+) -> str:
+    """Create a Maya lambert/phong/blinn shading group, wiring resolved textures and storing source paths."""
     safe = _sanitize_maya_name(mat.name, "xsi_mat")
-    shader_type = "phong" if (mat.shader or "").lower() in ("phong", "blinn", "cooktorrance") else "lambert"
+    sh_low = (mat.shader or "").lower()
+    shader_type = "blinn" if sh_low == "blinn" else ("phong" if sh_low in ("phong", "cooktorrance") else "lambert")
     shader = cmds.shadingNode(shader_type, asShader=True, name=f"{safe}_mat")
     sg = cmds.sets(renderable=True, noSurfaceShader=True, empty=True, name=f"{shader}SG")
     cmds.connectAttr(f"{shader}.outColor", f"{sg}.surfaceShader", force=True)
@@ -256,23 +329,87 @@ def _create_maya_material(mat: Material, source_path: str, search_textures: bool
     if mat.alpha < 0.999:
         tr = 1.0 - max(0.0, min(1.0, mat.alpha))
         cmds.setAttr(f"{shader}.transparency", tr, tr, tr, type="double3")
-    if shader_type == "phong":
+    if shader_type in ("phong", "blinn"):
         spec = mat.specular[:3]
         cmds.setAttr(f"{shader}.specularColor", spec[0], spec[1], spec[2], type="double3")
 
-    if search_textures and mat.image:
-        tex_path = _find_texture_file(mat.image, source_path)
-        if tex_path:
-            file_node = cmds.shadingNode("file", asTexture=True, isColorManaged=True, name=f"{safe}_tex")
-            p2d = cmds.shadingNode("place2dTexture", asUtility=True, name=f"{safe}_p2d")
-            for attr in ("coverage", "translateFrame", "rotateFrame", "mirrorU", "mirrorV",
-                         "stagger", "wrapU", "wrapV", "repeatUV", "offset", "rotateUV",
-                         "noiseUV", "vertexUvOne", "vertexUvTwo", "vertexUvThree", "vertexCameraOne"):
-                cmds.connectAttr(f"{p2d}.{attr}", f"{file_node}.{attr}", force=True)
-            cmds.connectAttr(f"{p2d}.outUV", f"{file_node}.uvCoord", force=True)
-            cmds.connectAttr(f"{p2d}.outUvFilterSize", f"{file_node}.uvFilterSize", force=True)
-            cmds.setAttr(f"{file_node}.fileTextureName", tex_path, type="string")
-            cmds.connectAttr(f"{file_node}.outColor", f"{shader}.color", force=True)
+    # Collect ordered (role, raw_path) pairs from TextureLayers (or fallback to mat.image)
+    tex_entries: list[tuple[str, str]] = []
+    seen_paths: set[str] = set()
+    for layer in mat.textures:
+        if not layer.image:
+            continue
+        low_p = layer.image.casefold()
+        if low_p in seen_paths:
+            continue
+        seen_paths.add(low_p)
+        role = next(iter(layer.weights.keys()), "diffuse") if layer.weights else "diffuse"
+        tex_entries.append((role, layer.image))
+    if not tex_entries and mat.image:
+        tex_entries.append(("diffuse", mat.image))
+
+    # Always store original Softimage paths on the shader for inspection / relinking in Maya
+    if tex_entries:
+        try:
+            cmds.addAttr(shader, longName="xsiSourceTextures", dataType="string")
+            cmds.setAttr(
+                f"{shader}.xsiSourceTextures",
+                "\n".join(f"{role}: {p}" for role, p in tex_entries),
+                type="string",
+            )
+        except Exception:
+            pass
+
+    if search_textures and tex_entries:
+        connected_roles: set[str] = set()
+        for role, raw_path in tex_entries:
+            if role in connected_roles:
+                continue
+            resolved = _find_texture_file(raw_path, source_path)
+            # Optional fallback: NORM_foo -> BUMP_foo when artist saved greyscale bump instead of normal
+            if resolved is None and role == "normal":
+                norm_p = raw_path.replace("\\", "/")
+                base = os.path.basename(norm_p)
+                if base.lower().startswith("norm_"):
+                    alt_raw = norm_p[:-len(base)] + "BUMP_" + base[5:]
+                    resolved = _find_texture_file(alt_raw, source_path)
+                    if resolved is not None:
+                        role = "bump"
+
+            if resolved is None:
+                if textures_missing is not None and raw_path not in textures_missing:
+                    textures_missing.append(raw_path)
+                continue
+
+            if textures_linked is not None and resolved not in textures_linked:
+                textures_linked.append(resolved)
+
+            if role == "diffuse":
+                fnode = _create_file_texture_node(f"{safe}_diff", resolved, raw_colorspace=False)
+                cmds.connectAttr(f"{fnode}.outColor", f"{shader}.color", force=True)
+                connected_roles.add("diffuse")
+            elif role == "specular" and shader_type in ("phong", "blinn"):
+                fnode = _create_file_texture_node(f"{safe}_spec", resolved, raw_colorspace=True)
+                cmds.connectAttr(f"{fnode}.outColor", f"{shader}.specularColor", force=True)
+                connected_roles.add("specular")
+            elif role in ("normal", "bump") and "normal" not in connected_roles and "bump" not in connected_roles:
+                fnode = _create_file_texture_node(f"{safe}_{role}", resolved, raw_colorspace=True)
+                b2d = cmds.shadingNode("bump2d", asUtility=True, name=f"{safe}_bump2d")
+                is_norm = role == "normal" and not Path(resolved).stem.lower().startswith("bump_")
+                cmds.setAttr(f"{b2d}.bumpInterp", 1 if is_norm else 0)
+                if not is_norm:
+                    cmds.setAttr(f"{b2d}.bumpDepth", 0.35)
+                cmds.connectAttr(f"{fnode}.outAlpha", f"{b2d}.bumpValue", force=True)
+                cmds.connectAttr(f"{b2d}.outNormal", f"{shader}.normalCamera", force=True)
+                connected_roles.add(role)
+            elif role == "illumination":
+                fnode = _create_file_texture_node(f"{safe}_ill", resolved, raw_colorspace=False)
+                cmds.connectAttr(f"{fnode}.outColor", f"{shader}.incandescence", force=True)
+                connected_roles.add("illumination")
+            elif role == "alpha":
+                fnode = _create_file_texture_node(f"{safe}_alpha", resolved, raw_colorspace=True)
+                cmds.connectAttr(f"{fnode}.outColor", f"{shader}.transparency", force=True)
+                connected_roles.add("alpha")
     return sg
 
 
@@ -616,11 +753,15 @@ def import_xsi(
                     result.warnings.extend(rig_res.warnings)
             existing_joints = _collect_existing_joints()
 
-    # 3. Materials
+    # 3. Materials & Textures
     sg_by_key: dict[str, str] = {}
     if options.import_materials:
         for mat_key, mat in scene.materials.items():
-            sg = _create_maya_material(mat, abs_path, options.search_textures)
+            sg = _create_maya_material(
+                mat, abs_path, options.search_textures,
+                textures_linked=result.textures_linked,
+                textures_missing=result.textures_missing,
+            )
             sg_by_key[mat_key] = sg
             sg_by_key.setdefault(mat.name, sg)
             result.materials.append(sg)
