@@ -443,21 +443,27 @@ def _create_maya_mesh(
     fn_mesh.setObject(shape_mobj)
     shape_name = om.MFnDagNode(shape_mobj).fullPathName()
 
-    # UVs
+    # UVs: skip completely empty (all-zero) extra projections when a real UV set exists,
+    # and always leave the primary valid UV set active for Maya Viewport 2.0 / UV Editor.
     if options.import_uvs and mesh.uv_layers:
-        first = True
-        for uv_name, uv_arr in mesh.uv_layers.items():
-            if len(uv_arr) != len(mesh.corner_vertices):
-                continue
+        valid_uv_items = [
+            (uv_name, np.asarray(uv_arr, dtype=np.float32))
+            for uv_name, uv_arr in mesh.uv_layers.items()
+            if len(uv_arr) == len(mesh.corner_vertices)
+        ]
+        non_empty = [(n, a) for n, a in valid_uv_items if np.any(np.abs(a) > 1e-6)]
+        if non_empty:
+            valid_uv_items = non_empty
+
+        primary_uv_set = None
+        for uv_name, uv_f32 in valid_uv_items:
             uv_clean = _sanitize_maya_name(uv_name, "UVMap")
-            # Deduplicate UV coordinates to keep UV sets clean and compact
-            uv_f32 = np.asarray(uv_arr, dtype=np.float32)
             uniq, inv_idx = np.unique(uv_f32, axis=0, return_inverse=True)
             u_arr = om.MFloatArray(uniq[:, 0].tolist())
             v_arr = om.MFloatArray(uniq[:, 1].tolist())
             uv_ids = om.MIntArray(inv_idx.astype(np.int32).tolist())
 
-            if first:
+            if primary_uv_set is None:
                 uv_set = fn_mesh.currentUVSetName()
                 if uv_clean and uv_clean != uv_set:
                     try:
@@ -465,11 +471,17 @@ def _create_maya_mesh(
                         uv_set = uv_clean
                     except RuntimeError:
                         pass
-                first = False
+                primary_uv_set = uv_set
             else:
                 uv_set = fn_mesh.createUVSet(uv_clean)
             fn_mesh.setUVs(u_arr, v_arr, uv_set)
             fn_mesh.assignUVs(poly_counts, uv_ids, uv_set)
+
+        if primary_uv_set is not None:
+            try:
+                fn_mesh.setCurrentUVSetName(primary_uv_set)
+            except RuntimeError:
+                pass
 
     # Corner normals (when explicitly provided, e.g. dotXSI)
     if mesh.corner_normals is not None and len(mesh.corner_normals) == len(mesh.corner_vertices):
