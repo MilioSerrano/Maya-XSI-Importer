@@ -4,16 +4,22 @@
 
 Zero-Softimage-install importer and headless `mayapy` batch converter for **Autodesk Maya 2024–2027 (Python 3.11)**.
 
-Built on the Blender-independent core parser from [Tzeentchnet/Blender_XSI](https://github.com/Tzeentchnet/Blender_XSI) (GPL-3.0-or-later), extended with full **Softimage|XSI 5.x `.emdl`** support:
+Built on the Blender-independent core parser from [Tzeentchnet/Blender_XSI](https://github.com/Tzeentchnet/Blender_XSI) (GPL-3.0-or-later), extended with full **Softimage|XSI 5.x–6.x `.emdl`** support:
 
 * Inline-GUID `Contents` binary object streams (`LDME` / `SD3B` / `DREF` / `cnum32` compact GUIDs)
 * `HSMB1010` / `HSMC7010` polygon mesh topology & vertices
-* `RPVU9010` / `CCLP3010` per-corner UV projections
+* `RPVU9010` / `CCLP3010` per-corner UV projections (preserving chained polygon node-slot order)
 * `StaticKineState` (`FSRT1010` / `ATOR`) exact bind-pose transforms
 * Clean **Shadow Bone** skeleton detection (`Shadow_*` / `Layers.Shadow_Bones`, filtering out animator control rigs & `_OffsetParent` / `_OffsetCns` helper nulls in `shadow_only` mode)
 * Exact `Envelope_Weights` transfer into Maya `skinCluster` (including automatic cross-model `ExternalConnections` rig discovery!)
 * Multi-material polygon cluster assignments & automatic texture path retrieval (remaps relocated studio drive paths via relative ancestor matching + alternate extension fallback `.tga` → `.jpg`/`.png`/`.dds`, wiring Diffuse, Specular, Normal/Bump, and Illumination maps in Maya and storing original paths on `xsiSourceTextures`)
 * ASCII `dotXSI` (`.xsi`) and native `.scn` support
+
+---
+
+## Example Import in Maya
+
+![Softimage XSI .emdl imported into Maya with auto-loaded rig, skinCluster, clean UVs, and auto-linked textures](icons/mayacapturedXSI_uvs.png)
 
 ---
 
