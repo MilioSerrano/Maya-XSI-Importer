@@ -1,0 +1,21 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Source artwork & reference files in icons/ (keep only final runtime PNGs)
+icons/*.psd
+icons/*.otf
+icons/*.ttf
+icons/*.webp
+icons/*.jpg
+icons/*.svg
+icons/softimage-xsi-1-logo-png-transparent-*.png
+icons/xsi_standup_banner.png
