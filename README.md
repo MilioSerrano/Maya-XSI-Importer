@@ -24,7 +24,7 @@ Built on the Blender-independent core parser from [Tzeentchnet/Blender_XSI](http
 3. Drag and drop **`install.py`** directly into Maya's 3D viewport.
 4. Click **Install Now** on the splash installer window:
    * Registers `%USERPROFILE%\Documents\maya\modules\maya_xsi_importer.mod`
-   * Loads & auto-loads `xsi_translator.py` (adds **Softimage XSI** to `File > Import...`)
+   * Loads & auto-loads `xsi_translator.py` (enables **drag-and-drop import** into the Maya viewport and adds **Softimage XSI** to `File > Import...`)
    * Adds an **XSI** button to your currently active Maya shelf
    * Activates immediately — no Maya restart required.
 
@@ -32,20 +32,25 @@ Built on the Blender-independent core parser from [Tzeentchnet/Blender_XSI](http
 
 ## Usage Inside Maya GUI
 
-### Option A: Shelf Button / Importer Dialog
-Click the **XSI** shelf button or run in Maya's **Python** Script Editor:
+### Option A: Drag & Drop Directly into the Maya Viewport (Fastest — No UI Needed)
+Once installed (`xsi_translator.py` loaded), simply **drag and drop any `.emdl`, `.xsi`, or `.scn` file from Explorer directly into Maya's 3D viewport**.
+* No need to open the importer UI or `File > Import...`
+* Uses the default settings (`scale=10.0`, `shadow_only` skeleton, bind pose, UVs, materials, and skinning)
+* If a mesh `.emdl` references an external rig `.emdl` via `ExternalConnections`, it automatically searches sibling / `_Animation` folders, imports the **Shadow Bones**, and binds the Maya `skinCluster` with exact vertex weights.
+
+### Option B: Native `File > Import...`
+1. Ensure `xsi_translator.py` is loaded in **Windows > Settings/Preferences > Plug-in Manager** (done automatically by `install.py`).
+2. Use **File > Import...** and choose any `.emdl`, `.xsi`, or `.scn` file.
+
+### Option C: Shelf Button / Importer Dialog (Custom Options)
+When you want to customize scale, rig mode (`Shadow Bones Only`, `Full Rig`, `Meshes Only`), or pick an explicit external rig file, click the **XSI** shelf button or run in Maya's **Python** Script Editor:
 
 ```python
 import maya_xsi
 maya_xsi.show_ui()
 ```
 
-### Option B: Native `File > Import...`
-1. Ensure `xsi_translator.py` is loaded in **Windows > Settings/Preferences > Plug-in Manager** (done automatically by `install.py`).
-2. Use **File > Import...** and choose any `.emdl`, `.xsi`, or `.scn` file.
-   * If a mesh `.emdl` references an external rig `.emdl` via `ExternalConnections`, the importer automatically searches sibling / `_Animation` folders, imports the **Shadow Bones**, and binds the Maya `skinCluster` with exact vertex weights.
-
-### Option C: Python API
+### Option D: Python API
 ```python
 import maya_xsi
 
