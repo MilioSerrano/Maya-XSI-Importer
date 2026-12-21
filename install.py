@@ -274,15 +274,16 @@ QPushButton:disabled {
     color: #707780;
 }
 QPushButton#primaryBtn {
-    background-color: #26869a;
-    border: 1px solid #35a3ba;
-    color: #ffffff;
+    background-color: #aaa8a6;
+    border: 1px solid #bfbdbb;
+    color: #1e2022;
 }
 QPushButton#primaryBtn:hover {
-    background-color: #2d9bb2;
+    background-color: #bab8b6;
+    border-color: #d0cecc;
 }
 QPushButton#primaryBtn:pressed {
-    background-color: #1e6e7f;
+    background-color: #949290;
 }
 QPushButton#dangerBtn {
     background-color: #3a3d42;
