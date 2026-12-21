@@ -206,18 +206,23 @@ def read_polymsh(d, obj):
         if chained:
             chains = _polygon_chains(d, starts_end, hi, nnodes, chained, sizes)
     polygons = []
+    poly_nodes = []
     for i in range(npolys):
         if flags is not None and not flags[i] & 8:
             slots = chains.get(i)
             if slots is None:
                 raise MeshError("node chain of polygon %d not found" % i)
             polygons.append([indices[s] for s in slots])
+            poly_nodes.append(list(slots))
         else:
-            polygons.append(indices[starts[i]:starts[i] + sizes[i]])
+            s0 = starts[i]
+            s1 = s0 + sizes[i]
+            polygons.append(indices[s0:s1])
+            poly_nodes.append(list(range(s0, s1)))
     ok = _edges_agree(polygons, edge_polys, edge_sides, npolys)
     if ok is None and _nedges1:
         ok = _edge_count(polygons, npts) == _nedges1 - 1
-    return Mesh(points, polygons, (npts, _nedges1, npolys, nnodes), ok)
+    return Mesh(points, polygons, (npts, _nedges1, npolys, nnodes), ok, nodes=poly_nodes)
 
 
 # ---------------------------------------------------------------- XSI 1.x BMSH layout -----------------
