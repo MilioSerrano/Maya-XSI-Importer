@@ -42,6 +42,8 @@ Once installed (`xsi_translator.py` loaded), simply **drag and drop any `.emdl`,
 1. Ensure `xsi_translator.py` is loaded in **Windows > Settings/Preferences > Plug-in Manager** (done automatically by `install.py`).
 2. Use **File > Import...** and choose any `.emdl`, `.xsi`, or `.scn` file.
 
+![Maya Plug-in Manager showing xsi_translator.py loaded and set to Auto load](docs/plugin_manager.png)
+
 ### Option C: Shelf Button / Importer Dialog (Custom Options)
 When you want to customize scale, rig mode (`Shadow Bones Only`, `Full Rig`, `Meshes Only`), or pick an explicit external rig file, click the **XSI** shelf button or run in Maya's **Python** Script Editor:
 
