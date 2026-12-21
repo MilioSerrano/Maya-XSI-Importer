@@ -276,17 +276,18 @@ def to_model(sc) -> Scene:
     scene.link_parents()
 
     # Populate model.Material entries from legacy_materials / materials so non-Blender hosts (Maya) get colors & textures
+    import re as _re
     def _classify_tex_role(path_str: str) -> str:
         stem = Path(path_str.replace("\\", "/")).stem.lower()
-        if stem.startswith(("norm_", "nrm_", "normal_")) or stem.endswith(("_norm", "_nrm", "_normal")):
+        if _re.search(r"(?:^|[_\-\s])(norm|nrm|normal)(?:$|[_\-\s0-9])", stem):
             return "normal"
-        if stem.startswith("bump_") or stem.endswith("_bump"):
+        if _re.search(r"(?:^|[_\-\s])(bump|bmp)(?:$|[_\-\s0-9])", stem):
             return "bump"
-        if stem.startswith(("spec_", "specular_")) or stem.endswith(("_spec", "_specular")):
+        if _re.search(r"(?:^|[_\-\s])(spec|specular)(?:$|[_\-\s0-9])", stem):
             return "specular"
-        if stem.startswith(("ill_", "illum_", "emissive_", "glow_")) or stem.endswith(("_ill", "_illum", "_emissive", "_glow")):
+        if _re.search(r"(?:^|[_\-\s])(ill|illum|emissive|glow)(?:$|[_\-\s0-9])", stem):
             return "illumination"
-        if stem.startswith(("alpha_", "opac_", "mask_")) or stem.endswith(("_alpha", "_opacity", "_mask")):
+        if _re.search(r"(?:^|[_\-\s])(alpha|opacity|opac|mask)(?:$|[_\-\s0-9])", stem):
             return "alpha"
         return "diffuse"
 

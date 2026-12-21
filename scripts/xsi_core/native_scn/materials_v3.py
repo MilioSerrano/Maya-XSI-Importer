@@ -191,7 +191,8 @@ class Reader:
                         cand = m_img.group(1) if m_img else (text if _EXTENSION.search(text) else text[:-1])
                         if _IMAGE_PATH_RE.fullmatch(cand) and cand not in paths:
                             paths.append(cand)
-                # Prefer full paths (with drive/folder) first, then relative paths
+                # Prefer full paths (with drive/folder) first, then relative paths; ignore Softimage noIcon placeholders
+                paths = [p for p in paths if not re.split(r"[\\/]", p)[-1].lower().startswith("noicon")]
                 paths.sort(key=lambda s: (0 if (len(s) > 2 and s[1] == ":") else 1, -len(s)))
                 clip_name = node.params.get(st_name_id(st)) or "Image"
                 if paths and all(paths[0].casefold() != existing[1][0].casefold() for existing in result.images if existing[1]):
@@ -398,8 +399,11 @@ def attach(sc) -> bool:
                         _scan_clusters(ref, depth + 1)
 
         _scan_clusters(so.primitive, 0)
-        # Also check for a base material on body (direct or inside wrapper a0d4a4e1)
+        # Check for a base material on body OR on the owning x3d node (branch mode / XSI 6.5)
+        x3d_node = st.by_handle.get(so.handle) if so.handle is not None else None
         direct_mat = _find_cluster_material(body[1])
+        if direct_mat is None and x3d_node is not None:
+            direct_mat = _find_cluster_material(x3d_node)
         if direct_mat is not None:
             so.material = reader.material(storage, st, direct_mat)
             found = True

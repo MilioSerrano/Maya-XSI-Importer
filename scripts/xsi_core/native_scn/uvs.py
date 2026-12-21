@@ -80,7 +80,7 @@ def _indices(d, lo, hi, nnodes, count):
             for start in starts:
                 rng, r = records.cnum(d, start)
                 for width, form in ((w, fmt), (1, "B"), (2, "H"), (4, "I")):
-                    if rng == count and r + n * width == end:
+                    if (rng == count or (0 < rng <= count)) and r + n * width == end:
                         return list(struct.unpack_from("<%d%s" % (n, form), d, r))
         except (records.Lost, IndexError, struct.error):
             continue
@@ -123,7 +123,7 @@ def _read_uvpr_chunk(d, lo, hi, nnodes):
                             rng, r2 = records.cnum(d, r + skip)
                         except (records.Lost, IndexError):
                             continue
-                        if rng == count:
+                        if rng == count or (0 < rng <= count):
                             for width, form in ((2, "H"), (1, "B"), (4, "I")):
                                 if r2 + n * width == cend:
                                     idx = list(struct.unpack_from("<%d%s" % (n, form), d, r2))
