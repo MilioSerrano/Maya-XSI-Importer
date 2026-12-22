@@ -52,12 +52,28 @@ Once installed (`xsi_translator.py` loaded), simply **drag and drop any `.emdl`,
 ![Maya Plug-in Manager showing xsi_translator.py loaded and set to Auto load](docs/plugin_manager.png)
 
 ### Option C: Shelf Button / Importer Dialog (Custom Options)
-When you want to customize scale, rig mode (`Shadow Bones Only`, `Full Rig`, `Meshes Only`), or pick an explicit external rig file, click the **XSI** shelf button or run in Maya's **Python** Script Editor:
+When you want to customize scale, rig mode (`Shadow Bones Only`, `Full Rig`, `Meshes Only`), or pick an explicit external rig file, click the **XSI** shelf button or run in Maya's **Python** Script Editor (click **Help** inside the dialog anytime for an inline reference):
 
 ```python
 import maya_xsi
 maya_xsi.show_ui()
 ```
+
+#### GUI Options Reference
+
+| Section | Option | Default | Description |
+| --- | --- | --- | --- |
+| **Source Files** | **XSI File** | — | The Softimage `.emdl`, ASCII dotXSI `.xsi`, or `.scn` file to import. |
+| **Source Files** | **Rig File** *(optional)* | *(blank)* | Explicit external rig file to load before skinning. Leave blank to auto-detect the referenced rig from `ExternalConnections` (or bind to matching joints already in the Maya scene). |
+| **Skeleton & Scale** | **Skeleton Mode** | `Shadow Bones Only` | **Shadow Bones Only:** imports meshes + only the clean deforming shadow skeleton (filtering out XSI animator control rigs and `_OffsetParent`/`_OffsetCns` helper nulls; falls back to standard bones/deformers if no shadow rig is present).<br>**Full Rig + Shadow Bones:** imports the full Softimage hierarchy (bones as joints, control nulls/helpers as transforms).<br>**Meshes Only:** imports static geometry only, no joints. |
+| **Skeleton & Scale** | **Scale Factor** | `10.0` | Uniform position multiplier. `10.0` converts Softimage decimeters (`1 unit = 10 cm`) to Maya centimeters; set `1.0` to keep raw XSI units. |
+| **Skeleton & Scale** | **Joint Radius (cm)** | `1.50` | Viewport display radius of created Maya joints (visual only; does not affect skinning or transforms). |
+| **Import Options** | **Import Skinning (skinCluster)** | On | Transfers Softimage `Envelope_Weights` onto a Maya `skinCluster` bound to matching joints. |
+| **Import Options** | **Use StaticKineState / Bind Pose** | On | Places joints at their Softimage `StaticKineState` / envelope bind-pose transforms (writing bind rotation into `jointOrient` with zeroed `rotate`). Uncheck to use current local transforms instead. |
+| **Import Options** | **Auto-Load External Rig .emdl** | On | If a mesh `.emdl` references deformer bones from a separate rig model that aren't in the Maya scene yet, automatically searches sibling / `_Animation` / parent folders for that rig `.emdl` and imports its skeleton first. |
+| **Import Options** | **Import UVs** | On | Reconstructs per-corner UV projections (preserving chained polygon node-slot order), skips empty all-zero UV sets, and activates the primary UV set. |
+| **Import Options** | **Import Materials & Textures** | On | Builds Maya shaders (`phong`/`blinn`/`lambert`), assigns per-cluster polygon materials, and auto-resolves embedded texture paths via relative ancestor matching + alternate extensions (`.tga`, `.jpg`, `.png`, `.dds`) for Diffuse, Specular, Normal/Bump, and Illumination maps. Stores original paths on each shader's `xsiSourceTextures` attribute. |
+| **Import Options** | **Import F-Curve Animation** | On | Imports Softimage transform F-curves (translate, rotate, scale, visibility) as Maya keyframes and sets the playback range. |
 
 ### Option D: Python API
 ```python

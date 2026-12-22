@@ -121,6 +121,83 @@ QPushButton#primaryBtn:pressed {
 """
 
 
+_HELP_HTML = """
+<div style="font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #dfe4e8; line-height: 1.45;">
+  <h3 style="color: #ffffff; margin: 0 0 8px 0;">Softimage XSI Importer — Options Guide</h3>
+  <p style="color: #b8c2cc; margin: 0 0 12px 0;">
+    <b>Tip:</b> You can also drag &amp; drop any <code>.emdl</code>, <code>.xsi</code>, or <code>.scn</code> file
+    straight into Maya's 3D viewport to import immediately with default settings (no UI needed).
+  </p>
+
+  <h4 style="color: #aaa8a6; margin: 10px 0 4px 0;">SOURCE FILES</h4>
+  <ul style="margin: 0 0 10px 16px; padding: 0;">
+    <li><b>XSI File:</b> Softimage <code>.emdl</code>, ASCII dotXSI <code>.xsi</code>, or <code>.scn</code> asset to import.</li>
+    <li><b>Rig File (optional):</b> Explicit external rig file to load before skinning. Leave blank to auto-detect the referenced rig via <code>ExternalConnections</code> (or bind to matching joints already in your Maya scene).</li>
+  </ul>
+
+  <h4 style="color: #aaa8a6; margin: 10px 0 4px 0;">SKELETON &amp; SCALE</h4>
+  <ul style="margin: 0 0 10px 16px; padding: 0;">
+    <li><b>Skeleton Mode:</b>
+      <ul>
+        <li><b>Shadow Bones Only (Recommended):</b> Imports meshes plus the clean deforming shadow skeleton (e.g. <code>Shadow_Hip</code> hierarchy), filtering out XSI animator control rigs and <code>_OffsetParent</code>/<code>_OffsetCns</code> helper nulls. Falls back to standard bone/deformer chains if no shadow rig is present.</li>
+        <li><b>Full Rig + Shadow Bones:</b> Imports the entire Softimage hierarchy (bones/shadow bones as Maya joints, control nulls and helpers as transforms).</li>
+        <li><b>Meshes Only (No Skeleton):</b> Imports geometry only without creating joints.</li>
+      </ul>
+    </li>
+    <li><b>Scale Factor:</b> Uniform scale multiplier. Default <code>10.0</code> converts Softimage decimeters (1 unit = 10 cm) to Maya centimeters; use <code>1.0</code> for raw XSI units.</li>
+    <li><b>Joint Radius (cm):</b> Display size of Maya joints in the viewport (visual only).</li>
+  </ul>
+
+  <h4 style="color: #aaa8a6; margin: 10px 0 4px 0;">IMPORT OPTIONS</h4>
+  <ul style="margin: 0 0 10px 16px; padding: 0;">
+    <li><b>Import Skinning (skinCluster):</b> Transfers Softimage <code>Envelope_Weights</code> onto a Maya <code>skinCluster</code> bound to matching joints.</li>
+    <li><b>Use StaticKineState / Bind Pose:</b> Places joints at their Softimage envelope bind-pose transforms (storing bind rotation cleanly in <code>jointOrient</code> with zeroed <code>rotate</code>). Uncheck to use current local transforms instead.</li>
+    <li><b>Auto-Load External Rig .emdl:</b> If a mesh references deformers from a separate rig model that aren't in the Maya scene yet, automatically searches sibling / <code>_Animation</code> / parent folders for that rig <code>.emdl</code> and loads it first.</li>
+    <li><b>Import UVs:</b> Reconstructs per-corner UV projections, skips empty all-zero UV sets, and activates the primary UV set in Maya.</li>
+    <li><b>Import Materials &amp; Textures:</b> Builds Maya shaders (<code>phong</code>/<code>blinn</code>/<code>lambert</code>), assigns per-cluster polygon materials, and resolves embedded texture paths via relative folder matching and alternate extensions (<code>.tga</code>, <code>.jpg</code>, <code>.png</code>, <code>.dds</code>) for Diffuse, Specular, Normal/Bump, and Illumination maps. Original paths are saved in each shader's <code>xsiSourceTextures</code> attribute.</li>
+    <li><b>Import F-Curve Animation:</b> Converts Softimage transform F-curves (translate, rotate, scale, visibility) into Maya keyframes and sets the playback range.</li>
+  </ul>
+</div>
+"""
+
+
+def _show_help_dialog(parent, QtCore, QtWidgets) -> None:
+    help_name = "mayaXsiImporterHelpDialog"
+    for w in QtWidgets.QApplication.topLevelWidgets():
+        if w.objectName() == help_name:
+            w.raise_()
+            w.activateWindow()
+            return
+
+    hdlg = QtWidgets.QDialog(parent)
+    hdlg.setObjectName(help_name)
+    hdlg.setWindowTitle("Softimage XSI Importer — Help")
+    hdlg.setStyleSheet(_STYLESHEET)
+    hdlg.resize(540, 520)
+
+    lay = QtWidgets.QVBoxLayout(hdlg)
+    lay.setContentsMargins(14, 14, 14, 14)
+    lay.setSpacing(10)
+
+    browser = QtWidgets.QTextBrowser()
+    browser.setReadOnly(True)
+    browser.setOpenExternalLinks(True)
+    browser.setStyleSheet(
+        "QTextBrowser { background-color: #24272a; border: 1px solid #43474d; "
+        "border-radius: 6px; padding: 10px; color: #dfe4e8; }"
+    )
+    browser.setHtml(_HELP_HTML)
+    lay.addWidget(browser, 1)
+
+    close_btn = QtWidgets.QPushButton("Close")
+    close_btn.setObjectName("primaryBtn")
+    close_btn.setCursor(QtCore.Qt.PointingHandCursor)
+    close_btn.clicked.connect(hdlg.close)
+    lay.addWidget(close_btn)
+
+    hdlg.show()
+
+
 def show_ui() -> None:
     """Open the Softimage XSI Importer dialog inside Maya."""
     global _UI_REF
@@ -186,6 +263,7 @@ def show_ui() -> None:
     lbl_asset.setObjectName("fieldLabel")
     file_edit = QtWidgets.QLineEdit()
     file_edit.setPlaceholderText("Select .emdl, .xsi, or .scn file...")
+    file_edit.setToolTip("Softimage .emdl, ASCII dotXSI .xsi, or .scn file to import.")
     btn_asset = QtWidgets.QPushButton("Browse...")
     btn_asset.setCursor(QtCore.Qt.PointingHandCursor)
     files_lay.addWidget(lbl_asset, 1, 0)
@@ -196,6 +274,7 @@ def show_ui() -> None:
     lbl_rig.setObjectName("fieldLabel")
     rig_edit = QtWidgets.QLineEdit()
     rig_edit.setPlaceholderText("Optional — auto-detected from ExternalConnections if blank")
+    rig_edit.setToolTip("Optional external rig .emdl/.xsi/.scn to load before skinning. Leave blank to auto-detect.")
     btn_rig = QtWidgets.QPushButton("Browse...")
     btn_rig.setCursor(QtCore.Qt.PointingHandCursor)
     files_lay.addWidget(lbl_rig, 2, 0)
@@ -247,6 +326,11 @@ def show_ui() -> None:
     mode_combo.addItem("Shadow Bones Only (Recommended)", "shadow_only")
     mode_combo.addItem("Full Rig + Shadow Bones", "full")
     mode_combo.addItem("Meshes Only (No Skeleton)", "meshes_only")
+    mode_combo.setToolTip(
+        "Shadow Bones Only: clean deforming shadow skeleton without control-rig clutter.\n"
+        "Full Rig + Shadow Bones: complete hierarchy (bones + control nulls/helpers).\n"
+        "Meshes Only: static geometry only, no skeleton."
+    )
     rig_lay.addWidget(lbl_mode, 1, 0)
     rig_lay.addWidget(mode_combo, 1, 1, 1, 3)
 
@@ -266,6 +350,7 @@ def show_ui() -> None:
     jrad_spin.setDecimals(2)
     jrad_spin.setSingleStep(0.5)
     jrad_spin.setValue(1.5)
+    jrad_spin.setToolTip("Viewport display radius of created Maya joints (visual only).")
 
     rig_lay.addWidget(lbl_scale, 2, 0)
     rig_lay.addWidget(scale_spin, 2, 1)
@@ -286,11 +371,17 @@ def show_ui() -> None:
     opt_lay.addWidget(otitle, 0, 0, 1, 2)
 
     cb_bind = QtWidgets.QCheckBox("Use StaticKineState / Bind Pose")
+    cb_bind.setToolTip("Place joints at their Softimage envelope bind-pose transforms (written into jointOrient).")
     cb_skin = QtWidgets.QCheckBox("Import Skinning (skinCluster)")
+    cb_skin.setToolTip("Transfer Softimage Envelope_Weights onto a Maya skinCluster bound to matching joints.")
     cb_auto_rig = QtWidgets.QCheckBox("Auto-Load External Rig .emdl")
+    cb_auto_rig.setToolTip("Automatically search nearby folders for referenced rig .emdl files from ExternalConnections.")
     cb_uvs = QtWidgets.QCheckBox("Import UVs")
+    cb_uvs.setToolTip("Reconstruct per-corner UV projections, skipping empty all-zero UV sets.")
     cb_mats = QtWidgets.QCheckBox("Import Materials && Textures")
+    cb_mats.setToolTip("Create Maya shaders, assign per-cluster materials, and auto-resolve Diffuse/Spec/Normal/Bump/Illumination maps.")
     cb_anim = QtWidgets.QCheckBox("Import F-Curve Animation")
+    cb_anim.setToolTip("Import Softimage transform F-curves (translate, rotate, scale, visibility) as Maya keyframes.")
     for cb in (cb_bind, cb_skin, cb_auto_rig, cb_uvs, cb_mats, cb_anim):
         cb.setChecked(True)
 
@@ -314,11 +405,24 @@ def show_ui() -> None:
         status_lbl.style().unpolish(status_lbl)
         status_lbl.style().polish(status_lbl)
 
-    # 5. Import Button
+    # 5. Action Buttons (Import + Help)
+    btn_row = QtWidgets.QHBoxLayout()
+    btn_row.setContentsMargins(0, 0, 0, 0)
+    btn_row.setSpacing(8)
+
     import_btn = QtWidgets.QPushButton("Import into Current Scene")
     import_btn.setObjectName("primaryBtn")
     import_btn.setCursor(QtCore.Qt.PointingHandCursor)
-    body_lay.addWidget(import_btn)
+
+    help_btn = QtWidgets.QPushButton("Help")
+    help_btn.setToolTip("Explain every importer option")
+    help_btn.setCursor(QtCore.Qt.PointingHandCursor)
+    help_btn.setMinimumHeight(34)
+    help_btn.clicked.connect(lambda: _show_help_dialog(dlg, QtCore, QtWidgets))
+
+    btn_row.addWidget(import_btn, 4)
+    btn_row.addWidget(help_btn, 1)
+    body_lay.addLayout(btn_row)
 
     def on_import():
         fpath = file_edit.text().strip()
